@@ -85,15 +85,8 @@ function Go_login_query() {
         
         //微信
         case 'wx':
-            if(get_option('Go_login_options_wechat_switch') != 'on')
-                exit("非常抱歉，微信登录已关闭！");
-            wx_login();
+            Gologin_goauth_begin();
             exit;
-        break;
-        
-        //微信解绑
-        case 'wxjb':
-            Go_login_jb('wx');
         break;
         
         default:

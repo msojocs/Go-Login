@@ -29,7 +29,17 @@
  | 新浪   | domain/Gologin/callback/sina  |
  | 百度   | domain/Gologin/callback/baidu |
  | Github | domain/Gologin/callback/github|
- | 微信   | 无（采用GoAuth方案，无需配置）           |
+| 微信   | 无入站回调，需要配置 GoAuth v2           |
+
+## 微信登录（GoAuth v2）
+
+1. 更新并部署 GoAuth 的 `phpApp`，同时更新微信小程序 `WxApp`。旧版 API 和小程序不再兼容。
+2. 在 WordPress 的 `wp-config.php` 写入 `define('GOLOGIN_GOAUTH_URL', 'https://auth.example.com');`，换成你信任的 GoAuth v2 服务。WordPress 前台和后台须使用同源的 HTTPS 地址；反向代理须正确传递 HTTPS 状态。
+3. 在 GoLogin 设置中启用微信登录。普通用户先用原有方式登录，再在自己的个人资料页扫码绑定。旧版绑定不会迁移，扫码不再自动创建账号；仅能使用旧版微信登录的用户需先通过站点原有的账号恢复流程找回账号。
+
+WordPress 管理员和能管理用户权限的账号不能通过微信登录或绑定，请使用 WordPress 的原有认证方式。微信的浏览器会话需要 PHP Session；有多个 Web 节点时需共享 Session 存储。
+
+曾部署旧版的站点应先停用旧版插件，排查异常登录、管理员权限和第三方绑定变更，并撤销可疑会话。升级不会撤销已经发出的 WordPress 登录会话。
 
 # 缺陷
 

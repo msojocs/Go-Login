@@ -4,10 +4,9 @@ function openidtype2field($type){
         'qq' => 'qq_openid',
         'sina' => 'sina_uid',
         'bd' => 'bduid',
-        'gh' => 'ghid',
-        'wx' => 'wx_openid'
+        'gh' => 'ghid'
         );
-    return $openidtype2field[$type];
+    return $openidtype2field[$type] ?? null;
 }
 
 //头像处理
@@ -33,7 +32,6 @@ function Gologin_avatar($avatar, $id_or_email, $size, $default, $alt) {
         $sinauserimg = get_user_meta($id, 'sinauserimg', true);
         $bduserimg = get_user_meta($id, 'bduserimg', true);
         $ghuserimg = get_user_meta($id, 'ghuserimg', true);
-        $wxuserimg = get_user_meta($id, 'wxuserimg', true);
         if ($alt == '') {
             $alt = $username;
         }
@@ -45,11 +43,12 @@ function Gologin_avatar($avatar, $id_or_email, $size, $default, $alt) {
             $userimg = $bduserimg;
         } elseif ($ghuserimg != '') {
             $userimg = $ghuserimg;
-        } elseif ($wxuserimg != '') {
-            $userimg = $wxuserimg;
         }else{
             return $avatar;
         }
+        $size = absint($size);
+        $userimg = esc_url($userimg, array('http', 'https'));
+        $alt = esc_attr($alt);
         $avatar = "<img width=\"{$size}\" height=\"{$size}\" class=\"avatar\" src=\"{$userimg}\" alt=\"{$alt}\">";
         return $avatar;
     }
@@ -88,11 +87,6 @@ if (!function_exists('Go_login_plugin_activation')) {
         $var3 = $wpdb->query("SELECT ghid FROM $wpdb->users");
         if (!$var3) {
             $wpdb->query("ALTER TABLE $wpdb->users ADD ghid varchar(50)");
-        }
-        // 创建wx_openid字段(微信)
-        $var4 = $wpdb->query("SELECT wx_openid FROM $wpdb->users");
-        if (!$var4) {
-            $wpdb->query("ALTER TABLE $wpdb->users ADD wx_openid varchar(50)");
         }
     }
 }
@@ -157,7 +151,6 @@ function modify_user_contact_methods($user_contact) {
     $user_contact['sinauserimg'] = '新浪头像';
     $user_contact['bduserimg'] = '百度头像';
     $user_contact['ghuserimg'] = 'Github头像';
-    $user_contact['wxuserimg'] = '微信头像';
     return $user_contact;
 }
 add_filter('user_contactmethods', 'modify_user_contact_methods');
@@ -245,7 +238,6 @@ function Go_login_profile() {
             </script>
                 <div class="Go_login_widget">
                     <?php
-                        echo '<script src="//lib.baomitu.com/jquery/1.8.3/jquery.min.js"></script>';
                         //解决解绑后在当前页面再绑定时自动解绑的尴尬现象
                         
                         if (is_gologin_bind('qq')) {
@@ -276,11 +268,11 @@ function Go_login_profile() {
                             echo '<a class="gologin-button Gologin_github" href="' . get_Go_login_url('gh', false) . '" title="Github登录绑定"></a>';
                         }
                         
-                        if (is_gologin_bind('wx')) {
-                            $wx_jburl = add_query_arg('Go_login_type','wxjb',get_edit_user_link());
-                            echo '<a class="Gologin_wechat-b" title="微信解绑" href="'.$wx_jburl.'"></a>';
-                        } else {
-                            echo '<a class="gologin-button Gologin_wechat" href="' . get_Go_login_url('wx', false) . '" title="微信登录绑定"></a>';
+                        if (get_user_meta(get_current_user_id(), Gologin_goauth_meta_key(), true)) {
+                            echo '<button type="submit" class="button" form="gologin-goauth-unbind">解绑微信</button>';
+                        } elseif (Gologin_goauth_enabled() && Gologin_goauth_user_allowed(get_current_user_id())) {
+                            $bind_url = wp_nonce_url(get_Go_login_url('wx', false), 'gologin_goauth_bind');
+                            echo '<a class="gologin-button Gologin_wechat" href="' . esc_url($bind_url) . '" title="微信登录绑定"></a>';
                         }
                     
                     ?>
@@ -294,19 +286,21 @@ add_action('show_user_profile','Go_login_profile');
 
 /*
 * 登录处理
-* $type 处理类型 qq sina bd gh wx
+* $type 处理类型 qq sina bd gh
 */
 function Go_login_handle($openid, $userinfo, $type) {
     $success_massage = '<body><style type="text/css">.login_iframe{padding:20px 0;background-color:#FFF;}.sa-title{text-align:center;font-size:20px;font-weight:400;margin-top:20px;}.spinner{width:60px;height:60px;position:relative;margin:100px auto;}.double-bounce1,.double-bounce2{width:100%;height:100%;border-radius:50%;background-color:#67CF22;opacity:0.6;position:absolute;top:0;left:0;-webkit-animation:bounce 2.0s infinite ease-in-out;animation:bounce 2.0s infinite ease-in-out;}.double-bounce2{-webkit-animation-delay:-1.0s;animation-delay:-1.0s;}@-webkit-keyframes bounce{0%,100%{-webkit-transform:scale(0.0)}50%{-webkit-transform:scale(1.0)}}@keyframes bounce{0%,100%{transform:scale(0.0);-webkit-transform:scale(0.0);}50%{transform:scale(1.0);-webkit-transform:scale(1.0);}}</style><div class="login_iframe"><div class="spinner"><div class="double-bounce1"></div><div class="double-bounce2"></div></div><h2 class="sa-title">登录成功！即将返回登录前页面~</h2>
     <script>location.href = JSON.parse(localStorage.getItem(\'historyUrl\'));</script></div></body>';
     global $wpdb;
-    $is_login = is_user_logged_in();
     $uid = get_current_user_id();
-    if (empty($openid) || empty($userinfo) || empty($type)) {
+    if ((!is_string($openid) && !is_int($openid)) || empty($openid) || empty($userinfo) || !is_string($type)) {
         return false;
     }
     $key = openidtype2field($type);
-    $query = "SELECT ID FROM `{$wpdb->users}` where `{$key}`='{$openid}'";
+    if ($key === null) {
+        return false;
+    }
+    $query = $wpdb->prepare("SELECT ID FROM `{$wpdb->users}` WHERE `{$key}` = %s", $openid);
     $userID = $wpdb->get_var($query);
     if ($userID) {
         //存在open id
@@ -333,7 +327,7 @@ function Go_login_handle($openid, $userinfo, $type) {
         //不存在open id
         if (!$uid) {
             //未登录
-            ($type == 'wx')?($login_name = $userinfo['user_login']):($login_name = wp_create_nonce($openid));
+            $login_name = wp_create_nonce($openid);
             $pass = wp_generate_password(12, false);
             $username = $userinfo['nickname'];
             $http = is_ssl()?"https://":"http://";
@@ -357,8 +351,7 @@ function Go_login_handle($openid, $userinfo, $type) {
             if (is_wp_error($user_id)) {
                 exit('<meta charset="utf-8" />ErrorCode:Gologin0005<br/>ErrorMessage:'.$user_id->get_error_message().'<a href="/">Click to go Home</a><br/>Contact QQ:<a target="_blank" href="http://wpa.qq.com/msgrd?v=3&uin=1690127128&site=qq&menu=yes">1690127128</a>');
             } else {
-                $key = openidtype2field($type);
-                $ff = $wpdb->query("UPDATE `{$wpdb->users}` SET `{$key}` = '{$openid}' WHERE ID = '$user_id'");
+                $ff = $wpdb->update($wpdb->users, array($key => $openid), array('ID' => $user_id), array('%s'), array('%d'));
                 if ($ff) {
                     wp_set_current_user($user_id);
                     wp_set_auth_cookie($user_id);
@@ -375,8 +368,7 @@ function Go_login_handle($openid, $userinfo, $type) {
         } else {
             //已登录
             $img = $userinfo['avatar'];
-            $key = openidtype2field($type);
-            $wpdb->query("UPDATE `{$wpdb->users}` SET `{$key}` = '{$openid}' WHERE ID = '{$uid}'");
+            $wpdb->update($wpdb->users, array($key => $openid), array('ID' => $uid), array('%s'), array('%d'));
             $data = update_user_meta($uid, "{$type}userimg", $img);
             
             global $user_email;
@@ -408,8 +400,8 @@ function Go_login_connect_form() {
         if (!empty(get_option('Go_login_options_gh_ClientID')) && !empty(get_option('Go_login_options_gh_ClientSecret')))
             echo'<a class="gologin-button Gologin_github" href="' . get_Go_login_url('gh', false) . '" title="Github登录"></a>';
             
-        if(get_option('Go_login_options_wechat_switch') == 'on')
-            echo '<a class="gologin-button Gologin_wechat" href="' . get_Go_login_url('wx', false) . '" title="微信登录"></a>';
+        if (Gologin_goauth_enabled())
+            echo '<a class="gologin-button Gologin_wechat" href="' . esc_url(get_Go_login_url('wx', false)) . '" title="微信登录"></a>';
         echo '</div>';
     }
 }
@@ -418,20 +410,6 @@ function Go_login_connect_form() {
 function Go_login_add_email(){
     global $wpdb;
     include __DIR__ . '/pages/emailModify.php';
-}
-
-//GET
-function curl_get($url)
-{
-    $ch=curl_init($url);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/55.0.2883.87 Safari/537.36');
-    curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-    $content=curl_exec($ch);
-    curl_close($ch);
-    return($content);
 }
 
 //获取GET值

@@ -48,6 +48,7 @@ function single_uninstall() {
     delete_option('Go_login_options_gh_ClientID');
     delete_option('Go_login_options_gh_ClientSecret');
     delete_option('Go_login_options_wechat_switch');
+    delete_metadata('user', 0, '_gologin_wechat_v2_' . get_current_blog_id(), '', true);
 }
 
 // Let's do it!

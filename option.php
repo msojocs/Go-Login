@@ -157,7 +157,7 @@ function add_Go_login_setting_field() {
         
         array(
             'field' => 'Go_login_options_wechat_switch',//传送给数组
-            'desc' => '启用微信登录'
+            'desc' => '启用微信登录。需在 wp-config.php 配置 GOLOGIN_GOAUTH_URL，仅支持 HTTPS 和 GoAuth v2。'
         )
     );
 }

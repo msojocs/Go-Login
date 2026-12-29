@@ -45,7 +45,7 @@
 参数说明：$type（必填）为登录类型，$echo（可选）此函数是返回值还是输出值，默认是输出，值为false即返回<br />
 返回格式：登录url<br />
 登陆参数为:"qq"."sina"."bd"."gh"."wx"；<br />
-解绑参数为:"qqjd"."sinajd"."bdjb"."ghjb"."wxjb"<br />
+解绑参数为:"qqjd"."sinajd"."bdjb"."ghjb"。微信请在个人资料页解绑。<br />
 		</div>
 	</div>     
 
